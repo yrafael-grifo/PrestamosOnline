@@ -668,8 +668,33 @@ function toggleActionMenu(e, id) {
   const menu = document.getElementById('menu-' + id);
   const wasOpen = !menu.classList.contains('hidden');
   document.querySelectorAll('.action-menu').forEach(m => m.classList.add('hidden'));
-  if (!wasOpen) menu.classList.remove('hidden');
+  if (wasOpen) return;
+
+  const btnRect = e.currentTarget.getBoundingClientRect();
+  menu.classList.remove('hidden');
+  const menuHeight = menu.offsetHeight || 220;
+  const spaceBelow = window.innerHeight - btnRect.bottom;
+
+  menu.style.position = 'fixed';
+  menu.style.right = (window.innerWidth - btnRect.right) + 'px';
+  menu.style.left = 'auto';
+  menu.style.zIndex = '999';
+
+  if (spaceBelow < menuHeight + 12) {
+    menu.style.top = Math.max(8, btnRect.top - menuHeight - 6) + 'px';
+  } else {
+    menu.style.top = (btnRect.bottom + 6) + 'px';
+  }
 }
+
+document.addEventListener('click', () => {
+  document.querySelectorAll('.action-menu').forEach(m => m.classList.add('hidden'));
+});
+
+window.addEventListener('scroll', () => {
+  document.querySelectorAll('.action-menu').forEach(m => m.classList.add('hidden'));
+}, true);
+
 
 document.addEventListener('click', () => {
   document.querySelectorAll('.action-menu').forEach(m => m.classList.add('hidden'));
