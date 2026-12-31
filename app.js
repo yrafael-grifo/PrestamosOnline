@@ -304,7 +304,6 @@ function mapLoan(row) {
     })),
     createdAt: row.created_at
   };
-}
 
 async function dbInsertLoan(d) {
   const dueDateStr = addMonthsSafe(d.loanDate, d.months);
