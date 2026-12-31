@@ -635,14 +635,24 @@ function renderLoans(list = null) {
       <td data-label="M. Pagado" class="money text-green">S/ ${fmt(l.paidAmount)}</td>
       <td data-label="M. Pendiente" class="money" style="color:${l.pendingAmount>0?'var(--red)':'var(--green)'}">S/ ${fmt(l.pendingAmount)}</td>
       <td data-label="Estado"><span class="status-badge status-${l.status}">${l.status}</span></td>
-      <td data-label="Acciones">
-        <div class="action-btns">
-          <button class="action-btn" onclick="viewLoan('${l.id}')">Ver</button>
-          <button class="action-btn" onclick="generateContractPDF('${l.id}')">Contrato</button>
-          <button class="action-btn" onclick="openEditLoanDates('${l.id}')">Fechas</button>
-          ${l.status!=='PAGADO'?`<button class="action-btn pay" onclick="openPayment('${l.id}')">Pagar</button><button class="action-btn" onclick="openPayment('${l.id}','INTERES')">Extender</button>`:''}
-          ${l.debtorPhone?`<button class="action-btn" onclick="openWhatsApp('${l.id}')">WhatsApp</button>`:''}
-          <button class="action-btn danger" onclick="deleteLoan('${l.id}')">Eliminar</button>
+           <td data-label="Acciones">
+        <div class="action-btns-compact">
+          ${l.status !== 'PAGADO'
+            ? `<button class="action-btn pay" onclick="openPayment('${l.id}')">Pagar</button>`
+            : `<button class="action-btn" onclick="viewLoan('${l.id}')">Ver</button>`
+          }
+          <div class="action-menu-wrap">
+            <button class="action-btn icon-btn" onclick="toggleActionMenu(event, '${l.id}')" title="Más opciones">⋮</button>
+            <div class="action-menu hidden" id="menu-${l.id}">
+              <button onclick="viewLoan('${l.id}')">Ver detalle</button>
+              <button onclick="generateContractPDF('${l.id}')">Descargar contrato</button>
+              <button onclick="openEditLoanDates('${l.id}')">Editar fechas</button>
+              ${l.status !== 'PAGADO' ? `<button onclick="openPayment('${l.id}','INTERES')">Extender plazo</button>` : ''}
+              ${l.debtorPhone ? `<button onclick="openWhatsApp('${l.id}')">Enviar WhatsApp</button>` : ''}
+              <hr>
+              <button class="danger-item" onclick="deleteLoan('${l.id}')">Eliminar</button>
+            </div>
+          </div>
         </div>
       </td>
     </tr>`;
@@ -653,6 +663,17 @@ function filterLoans() {
   renderLoans(getFilteredLoans());
 }
 
+function toggleActionMenu(e, id) {
+  e.stopPropagation();
+  const menu = document.getElementById('menu-' + id);
+  const wasOpen = !menu.classList.contains('hidden');
+  document.querySelectorAll('.action-menu').forEach(m => m.classList.add('hidden'));
+  if (!wasOpen) menu.classList.remove('hidden');
+}
+
+document.addEventListener('click', () => {
+  document.querySelectorAll('.action-menu').forEach(m => m.classList.add('hidden'));
+});
 
 function populateLenderFilter() {
   const sel = document.getElementById('lenderFilter');
