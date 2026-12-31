@@ -1,9 +1,4 @@
-/* =============================================
-   TuSocio Financiero — App con Supabase
-   ============================================= */
-
 // ─── CONFIGURACIÓN SUPABASE ────────────────────
-// REEMPLAZA con tus credenciales reales de Supabase
 const SUPABASE_URL = window.PRESTACONTROL_CONFIG?.SUPABASE_URL || 'https://dzemddtxlywwyarkgpng.supabase.co';
 const SUPABASE_ANON_KEY = window.PRESTACONTROL_CONFIG?.SUPABASE_ANON_KEY || 'sb_publishable_N5Fm-nUMpxO_8ihhu163aw_pMhKDiiK';
 
@@ -22,6 +17,30 @@ let loanRequests   = [];
 let notifTimer     = null;
 let realtimeChannel = null;
 const DEFAULT_INTEREST_RATE = 20;
+
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function todayLima() {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Lima' }).format(new Date());
+}
+
+function addMonthsSafe(isoDate, monthsToAdd) {
+  const [y, m, d] = String(isoDate || todayLima()).split('-').map(Number);
+  const target = new Date(y, m - 1 + Number(monthsToAdd || 0), 1);
+  const lastDay = new Date(target.getFullYear(), target.getMonth() + 1, 0).getDate();
+  target.setDate(Math.min(d, lastDay));
+  const yy = target.getFullYear();
+  const mm = String(target.getMonth() + 1).padStart(2, '0');
+  const dd = String(target.getDate()).padStart(2, '0');
+  return `${yy}-${mm}-${dd}`;
+}
 const COMPANY_NAME = window.PRESTACONTROL_CONFIG?.COMPANY_NAME || 'TuSocio Financiero';
 const COMPANY_SLOGAN = window.PRESTACONTROL_CONFIG?.COMPANY_SLOGAN || 'Tu respaldo cuando más lo necesitas.';
 const normalizeText = v =>(v || '').toString().trim().toUpperCase().replace(/\s+/g, ' ');
@@ -280,8 +299,7 @@ function mapLoan(row) {
 }
 
 async function dbInsertLoan(d) {
-  const dueDate = new Date(d.loanDate + 'T00:00:00');
-  dueDate.setMonth(dueDate.getMonth() + d.months);
+  const dueDateStr = addMonthsSafe(d.loanDate, d.months);
   const rate = (Number(d.interestRate || DEFAULT_INTEREST_RATE) / 100);
   const interest = d.amount * rate * d.months;
   const total = d.amount + interest;
@@ -298,7 +316,7 @@ async function dbInsertLoan(d) {
     interes_mensual:   rate,
     interes_total:     interest,
     total_pagar:       total,
-    fecha_vencimiento: dueDate.toISOString().split('T')[0],
+    fecha_vencimiento: dueDateStr,
     monto_pagado:      0,
     monto_pendiente:   total,
     estado:            'ACTIVO',
@@ -413,7 +431,7 @@ async function dbUpdateLoanRequest(id, payload) {
 async function ensureDebtorFromRequest(req) {
   const clean = normalizeText(req.fullName);
   const existing = debtors.find(d =>normalizeText(d.name) === clean);
-  const notes = existing?.notes || `Solicitud web registrada el ${fmtDate((req.createdAt || '').split('T')[0] || new Date().toISOString().split('T')[0])}`;
+  const notes = existing?.notes || `Solicitud web registrada el ${fmtDate((req.createdAt || '').split('T')[0] || todayLima())}`;
   const payload = {
     id: existing?.id || '',
     name: clean,
@@ -554,8 +572,8 @@ function renderDashboard() {
           <div class="upcoming-info">
             <div class="upcoming-top">
               <div class="upcoming-meta">
-                <div class="upcoming-name">${l.debtor}</div>
-                <div class="upcoming-lender">Prestamista: ${l.lender}</div>
+                <div class="upcoming-name">${escapeHtml(l.debtor)}</div>
+                <div class="upcoming-lender">Prestamista: ${escapeHtml(l.lender)}</div>
               </div>
               <div class="upcoming-amt">S/ ${fmt(l.pendingAmount)}</div>
             </div>
@@ -581,7 +599,7 @@ function renderDashboard() {
     return `<div class="activity-item">
       <div class="act-badge" style="background:${c.bg}">${statusEmoji(l.status)}</div>
       <div class="act-info">
-        <div class="act-title">${l.debtor} <span style="color:var(--text3)">← ${l.lender}</span></div>
+        <div class="act-title">${escapeHtml(l.debtor)} <span style="color:var(--text3)">← ${escapeHtml(l.lender)}</span></div>
         <div class="act-meta">${fmtDate(l.loanDate)} · ${l.months} mes${l.months>1?'es':''}</div>
       </div>
       <div class="act-amt" style="color:${c.text}">S/ ${fmt(l.totalDue)}</div>
@@ -596,8 +614,8 @@ function renderLoans(list = null) {
   document.getElementById('loansBody').innerHTML = data.map(l =>{
     const dl = daysLeft(l.dueDate);
     return `<tr>
-      <td data-label="Prestamista"><strong>${l.lender}</strong></td>
-      <td data-label="Deudor"><strong>${l.debtor}</strong></td>
+      <td data-label="Prestamista"><strong>${escapeHtml(l.lender)}</strong></td>
+      <td data-label="Deudor"><strong>${escapeHtml(l.debtor)}</strong></td>
       <td data-label="F. Préstamo">${fmtDate(l.loanDate)}</td>
       <td data-label="Capital" class="money">S/ ${fmt(l.amount)}</td>
       <td data-label="Interés" class="money">S/ ${fmt(l.totalInterest)}</td>
@@ -633,7 +651,7 @@ function filterLoans() {
 function populateLenderFilter() {
   const sel = document.getElementById('lenderFilter');
   const cur = sel.value;
-  sel.innerHTML = '<option value="">Todos</option>' + lenders.map(l=>`<option value="${l.name}"${cur===l.name?' selected':''}>${l.name}</option>`).join('');
+  sel.innerHTML = '<option value="">Todos</option>' + lenders.map(l=>`<option value="${escapeHtml(l.name)}"${cur===l.name?' selected':''}>${escapeHtml(l.name)}</option>`).join('');
 }
 
 // ─── ALERTAS ──────────────────────────────────
@@ -659,7 +677,7 @@ function alertCard(l, today, cls) {
   const lbl = d<0 ? `Vencido hace ${Math.abs(d)}d` : d===0 ? 'Vence HOY' : `Vence en ${d}d`;
   return `<div class="alert-card ${cls}">
     <div class="alert-ico"></div>
-    <div class="alert-info"><div class="alert-title">${l.debtor} → ${l.lender}</div>
+    <div class="alert-info"><div class="alert-title">${escapeHtml(l.debtor)} → ${escapeHtml(l.lender)}</div>
       <div class="alert-meta">Capital: S/ ${fmt(l.amount)} · ${fmtDate(l.loanDate)}</div></div>
     <div style="text-align:right">
       <div class="alert-amt">S/ ${fmt(l.pendingAmount)}</div>
@@ -923,7 +941,7 @@ function sendRequestTrackingWhatsApp(id) {
   if (!phone) return toast('La solicitud no tiene telefono', 'error');
   const pePhone = phone.startsWith('51') ? phone : '51' + phone;
   const link = publicTrackingUrl(r.code, r.dni);
-  const msg = `Hola ${r.fullName}, te saludamos de ${COMPANY_NAME}.\n\nTu codigo de seguimiento es: ${r.code || 'PENDIENTE'}\nPuedes consultar tu solicitud aqui:\n${link}\n\n${COMPANY_SLOGAN}`;
+  const msg = `Hola ${escapeHtml(r.fullName)}, te saludamos de ${COMPANY_NAME}.\n\nTu codigo de seguimiento es: ${r.code || 'PENDIENTE'}\nPuedes consultar tu solicitud aqui:\n${link}\n\n${COMPANY_SLOGAN}`;
   window.open(`https://wa.me/${pePhone}?text=${encodeURIComponent(msg)}`, '_blank');
 }
 
@@ -932,7 +950,7 @@ function sendRequestTrackingEmail(id) {
   if (!r.email) return toast('La solicitud no tiene correo', 'error');
   const link = publicTrackingUrl(r.code, r.dni);
   const subject = `Seguimiento de solicitud ${r.code || ''} - ${COMPANY_NAME}`;
-  const body = `Hola ${r.fullName},
+  const body = `Hola ${escapeHtml(r.fullName)},
 
 Te saludamos de ${COMPANY_NAME}.
 
@@ -948,17 +966,17 @@ ${COMPANY_SLOGAN}`;
 
 async function observeRequest(id) {
   const r = loanRequests.find(x =>x.id === id); if (!r) return;
-  const note = prompt(`Observacion para ${r.fullName}:`, r.reviewNotes || 'Falta validar informacion/documentos');
+  const note = prompt(`Observacion para ${escapeHtml(r.fullName)}:`, r.reviewNotes || 'Falta validar informacion/documentos');
   if (note === null) return;
   try {
     await dbUpdateLoanRequest(id, { estado: 'OBSERVADO', notas_revision: note, revisado_por: currentUser.id, revisado_en: new Date().toISOString() });
-    await logAction('OBSERVÓ SOLICITUD', id, `${r.fullName}: ${note}`);
+    await logAction('OBSERVÓ SOLICITUD', id, `${escapeHtml(r.fullName)}: ${note}`);
     await loadLoanRequests(); renderRequests(); renderDashboard(); toast('Solicitud observada', 'success');
   } catch (err) { toast('Error: ' + err.message, 'error'); }
 }
 async function markRequestDisbursed(id) {
   const r = loanRequests.find(x =>x.id === id); if (!r) return;
-  if (!confirm(`Marcar como DESEMBOLSADO el prestamo de ${r.fullName}?`)) return;
+  if (!confirm(`Marcar como DESEMBOLSADO el prestamo de ${escapeHtml(r.fullName)}?`)) return;
   try {
     await dbUpdateLoanRequest(id, { estado: 'DESEMBOLSADO', fecha_desembolso: new Date().toISOString(), revisado_por: currentUser.id, revisado_en: new Date().toISOString() });
     await logAction('DESEMBOLSÓ SOLICITUD', r.loanId || id, r.fullName);
@@ -997,8 +1015,8 @@ function requestCard(r) {
   return `<div class="request-card">
     <div class="request-card-head">
       <div>
-        <div class="request-name">${r.fullName || 'SIN NOMBRE'}</div>
-        <div class="request-meta">Código: <strong>${r.code || 'SIN CÓDIGO'}</strong>· DNI: ${r.dni || '—'} · ${r.phone || 'Sin teléfono'} · ${r.email || 'Sin correo'} · ${fmtDate((r.createdAt || '').split('T')[0])}</div>
+        <div class="request-name">${escapeHtml(r.fullName || 'SIN NOMBRE')}</div>
+        <div class="request-meta">Código: <strong>${escapeHtml(r.code || 'SIN CÓDIGO')}</strong>· DNI: ${escapeHtml(r.dni || '—')} · ${escapeHtml(r.phone || 'Sin teléfono')} · ${escapeHtml(r.email || 'Sin correo')} · ${fmtDate((r.createdAt || '').split('T')[0])}</div>
       </div>
       <span class="status-badge status-${status}">${requestStatusLabel(status)}</span>
     </div>
@@ -1008,11 +1026,11 @@ function requestCard(r) {
       <div><span>Ingreso aprox.</span><strong>${r.income != null ? 'S/ ' + fmt(r.income) : '—'}</strong></div>
     </div>
     <div class="request-detail-grid">
-      <div><span>Ocupación</span><p>${r.job || '—'}</p></div>
-      <div><span>Dirección</span><p>${r.address || '—'}</p></div>
-      <div><span>Motivo</span><p>${r.purpose || '—'}</p></div>
-      <div><span>Referencia</span><p>${r.refName || '—'}${r.refPhone ? ' · ' + r.refPhone : ''}</p></div>
-      ${r.reviewNotes ? `<div class="public-wide"><span>Notas de revisión</span><p>${r.reviewNotes}</p></div>` : ''}
+      <div><span>Ocupación</span><p>${escapeHtml(r.job || '—')}</p></div>
+      <div><span>Dirección</span><p>${escapeHtml(r.address || '—')}</p></div>
+      <div><span>Motivo</span><p>${escapeHtml(r.purpose || '—')}</p></div>
+      <div><span>Referencia</span><p>${escapeHtml(r.refName || '—')}${r.refPhone ? ' · ' + escapeHtml(r.refPhone) : ''}</p></div>
+      ${r.reviewNotes ? `<div class="public-wide"><span>Notas de revisión</span><p>${escapeHtml(r.reviewNotes)}</p></div>` : ''}
       ${r.approvedAmount ? `<div><span>Aprobado</span><p>S/ ${fmt(r.approvedAmount)} · ${r.approvedMonths || r.months} mes(es)</p></div>` : ''}
     </div>
     <div class="tracking-mini">
@@ -1039,12 +1057,12 @@ async function markRequestInReview(id) {
 
 function openApproveRequest(id) {
   const r = loanRequests.find(x =>x.id === id); if (!r) return;
-  const today = new Date().toISOString().split('T')[0];
+  const today = todayLima();
   document.getElementById('requestApprovalBody').innerHTML = `
     <div class="payment-info">
-      <div class="payment-info-row"><span>Solicitante</span><strong>${r.fullName}</strong></div>
-      <div class="payment-info-row"><span>DNI</span><strong>${r.dni || '—'}</strong></div>
-      <div class="payment-info-row"><span>Teléfono</span><strong>${r.phone || '—'}</strong></div>
+      <div class="payment-info-row"><span>Solicitante</span><strong>${escapeHtml(r.fullName)}</strong></div>
+      <div class="payment-info-row"><span>DNI</span><strong>${escapeHtml(r.dni || '—')}</strong></div>
+      <div class="payment-info-row"><span>Teléfono</span><strong>${escapeHtml(r.phone || '—')}</strong></div>
       <div class="payment-info-row"><span>Monto solicitado</span><strong>S/ ${fmt(r.amount)}</strong></div>
       <div class="payment-info-row"><span>Plazo solicitado</span><strong>${r.months || '—'} mes${r.months === 1 ? '' : 'es'}</strong></div>
     </div>
@@ -1054,7 +1072,7 @@ function openApproveRequest(id) {
         <label>Prestamista interno / cuenta *</label>
         <select id="apprLender" class="form-input" onchange="calcApprovePreview()">
           <option value="">Seleccionar...</option>
-          ${lenders.map(l =>`<option value="${l.name}">${l.name}</option>`).join('')}
+          ${lenders.map(l =>`<option value="${escapeHtml(l.name)}">${escapeHtml(l.name)}</option>`).join('')}
         </select>
         <span class="field-err" id="errApprLender"></span>
       </div>
@@ -1099,12 +1117,12 @@ function calcApprovePreview() {
   const el = document.getElementById('approvePreview');
   if (!el || !a || !m || !dt) return;
   const interest = a * (rate / 100) * m;
-  const due = new Date(dt + 'T00:00:00'); due.setMonth(due.getMonth() + m);
+  const dueStr = addMonthsSafe(dt, m);
   el.innerHTML = `<h4>Resumen aprobado</h4><div class="preview-grid">
     <div class="prev-item"><span>Capital</span><strong>S/ ${fmt(a)}</strong></div>
     <div class="prev-item"><span>Interés</span><strong>S/ ${fmt(interest)}</strong></div>
     <div class="prev-item"><span>Total</span><strong class="total-big">S/ ${fmt(a + interest)}</strong></div>
-    <div class="prev-item"><span>Vencimiento</span><strong>${fmtDate(due.toISOString().split('T')[0])}</strong></div>
+    <div class="prev-item"><span>Vencimiento</span><strong>${fmtDate(dueStr)}</strong></div>
   </div>`;
 }
 
@@ -1144,7 +1162,7 @@ async function approveRequest(id) {
       revisado_en: new Date().toISOString(),
       prestamo_id: created.id
     });
-    await logAction('APROBÓ SOLICITUD', created.id, `${r.fullName} / S/ ${fmt(amount)}`);
+    await logAction('APROBÓ SOLICITUD', created.id, `${escapeHtml(r.fullName)} / S/ ${fmt(amount)}`);
     closeModal('requestApprovalModal');
     toast('Solicitud aprobada y préstamo creado', 'success');
     await loadLoanRequests(); await loadLoans(); renderRequests(); renderDashboard();
@@ -1154,11 +1172,11 @@ async function approveRequest(id) {
 
 async function rejectRequest(id) {
   const r = loanRequests.find(x =>x.id === id); if (!r) return;
-  const reason = prompt(`Motivo de rechazo para ${r.fullName}:`, r.reviewNotes || 'No califica por el momento');
+  const reason = prompt(`Motivo de rechazo para ${escapeHtml(r.fullName)}:`, r.reviewNotes || 'No califica por el momento');
   if (reason === null) return;
   try {
     await dbUpdateLoanRequest(id, { estado: 'RECHAZADA', notas_revision: reason, revisado_por: currentUser.id, revisado_en: new Date().toISOString() });
-    await logAction('RECHAZÓ SOLICITUD', id, `${r.fullName}: ${reason}`);
+    await logAction('RECHAZÓ SOLICITUD', id, `${escapeHtml(r.fullName)}: ${reason}`);
     await loadLoanRequests(); renderRequests(); renderDashboard(); toast('Solicitud rechazada', 'success');
   } catch (err) { toast('Error: ' + err.message, 'error'); }
 }
@@ -1176,7 +1194,7 @@ function resetForm() {
   document.getElementById('loanPreview').classList.add('hidden');
   document.getElementById('btnNext2').disabled = true;
 }
-function setDateDefaults() { document.getElementById('fDate').value = new Date().toISOString().split('T')[0]; }
+function setDateDefaults() { document.getElementById('fDate').value = todayLima(); }
 
 function checkQualify() {
   const n   = ['chk1','chk2','chk3','chk4'].filter(id =>document.getElementById(id).checked).length;
@@ -1195,11 +1213,11 @@ function calcLoan() {
   if (!a||!m||!d) { document.getElementById('loanPreview').classList.add('hidden'); return; }
   const ratePct = parseFloat(document.getElementById('fInterestRate')?.value || DEFAULT_INTEREST_RATE);
   const int = a*(ratePct/100)*m, tot = a+int;
-  const due = new Date(d+'T00:00:00'); due.setMonth(due.getMonth()+m);
+  const dueStr = addMonthsSafe(d, m);
   document.getElementById('prvCapital').textContent    = `S/ ${fmt(a)}`;
   document.getElementById('prvInterest').textContent   = `S/ ${fmt(int)}`;
   document.getElementById('prvTotal').textContent      = `S/ ${fmt(tot)}`;
-  document.getElementById('prvDueDate').textContent    = fmtDate(due.toISOString().split('T')[0]);
+  document.getElementById('prvDueDate').textContent    = fmtDate(dueStr);
   document.getElementById('prvMonths').textContent     = `${m} mes${m>1?'es':''}`;
   document.getElementById('prvMonthlyInt').textContent = `S/ ${fmt(a*(ratePct/100))}/mes`;
   const label = document.getElementById('prvInterestLabel'); if (label) label.textContent = `Interés ${fmt(ratePct).replace('.00','')}% mensual`;
@@ -1231,18 +1249,17 @@ function buildConfirm() {
         dt=document.getElementById('fDate').value, a=parseFloat(document.getElementById('fAmount').value),
         m=parseInt(document.getElementById('fMonths').value), n=document.getElementById('fNotes').value;
   const ratePct=parseFloat(document.getElementById('fInterestRate')?.value || DEFAULT_INTEREST_RATE);
-  const int=a*(ratePct/100)*m, tot=a+int, due=new Date(dt+'T00:00:00');
-  due.setMonth(due.getMonth()+m);
+  const int=a*(ratePct/100)*m, tot=a+int, dueStr=addMonthsSafe(dt, m);
   document.getElementById('confirmSummary').innerHTML = `
     <div class="confirm-summary">
-      <div class="confirm-row"><span>Prestamista</span><strong>${l}</strong></div>
-      <div class="confirm-row"><span>Deudor</span><strong>${d}</strong></div>
+      <div class="confirm-row"><span>Prestamista</span><strong>${escapeHtml(l)}</strong></div>
+      <div class="confirm-row"><span>Deudor</span><strong>${escapeHtml(d)}</strong></div>
       <div class="confirm-row"><span>Fecha Préstamo</span><strong>${fmtDate(dt)}</strong></div>
       <div class="confirm-row"><span>Capital</span><strong>S/ ${fmt(a)}</strong></div>
       <div class="confirm-row"><span>Interés ${fmt(ratePct).replace('.00','')}% × ${m} mes${m>1?'es':''}</span><strong>S/ ${fmt(int)}</strong></div>
       <div class="confirm-row confirm-total"><span>TOTAL A PAGAR</span><strong>S/ ${fmt(tot)}</strong></div>
-      <div class="confirm-row"><span>Fecha Vencimiento</span><strong>${fmtDate(due.toISOString().split('T')[0])}</strong></div>
-      ${n?`<div class="confirm-row"><span>Notas</span><strong>${n}</strong></div>`:''}
+      <div class="confirm-row"><span>Fecha Vencimiento</span><strong>${fmtDate(dueStr)}</strong></div>
+      ${n?`<div class="confirm-row"><span>Notas</span><strong>${escapeHtml(n)}</strong></div>`:''}
     </div>`;
 }
 
@@ -1275,7 +1292,7 @@ function openPayment(id, defaultType='PARCIAL') {
   const defaultAmount = defaultType === 'INTERES' ? monthlyInterest : l.pendingAmount;
   document.getElementById('paymentModalBody').innerHTML = `
     <div class="payment-info">
-      <div class="payment-info-row"><span>Deudor</span><strong>${l.debtor}</strong></div>
+      <div class="payment-info-row"><span>Deudor</span><strong>${escapeHtml(l.debtor)}</strong></div>
       <div class="payment-info-row"><span>Empresa</span><strong>${COMPANY_NAME}</strong></div>
       <div class="payment-info-row"><span>Capital actual</span><strong>S/ ${fmt(l.capitalCurrent || l.amount)}</strong></div>
       <div class="payment-info-row"><span>Interés mensual base</span><strong>S/ ${fmt(monthlyInterest)}/mes</strong></div>
@@ -1284,7 +1301,7 @@ function openPayment(id, defaultType='PARCIAL') {
       <div class="payment-info-row"><span>Pendiente</span><strong style="color:var(--red)">S/ ${fmt(l.pendingAmount)}</strong></div>
       <div class="payment-info-row"><span>Vencimiento actual</span><strong>${fmtDate(l.dueDate)}</strong></div>
     </div>
-    ${l.payments.length?`<div class="payment-history"><h4>Historial</h4>${l.payments.map((p,i)=>`<div class="payment-entry"><span>${fmtDate(p.date)} · ${p.type || 'PARCIAL'}${p.extensionMonths ? ' · +' + p.extensionMonths + ' mes(es)' : ''}${p.note?' · '+p.note:''}</span><strong>+ S/ ${fmt(p.amount)}</strong><button class="mini-link" onclick="generatePaymentReceiptPDF('${id}','${p.id}')">Comprobante</button><button class="mini-link" onclick="openEditPayment('${p.id}','${id}')">Editar</button></div>`).join('')}</div>`:''}
+    ${l.payments.length?`<div class="payment-history"><h4>Historial</h4>${l.payments.map((p,i)=>`<div class="payment-entry"><span>${fmtDate(p.date)} · ${p.type || 'PARCIAL'}${p.extensionMonths ? ' · +' + p.extensionMonths + ' mes(es)' : ''}${p.note?' · '+escapeHtml(p.note):''}</span><strong>+ S/ ${fmt(p.amount)}</strong><button class="mini-link" onclick="generatePaymentReceiptPDF('${id}','${p.id}')">Comprobante</button><button class="mini-link" onclick="openEditPayment('${p.id}','${id}')">Editar</button></div>`).join('')}</div>`:''}
     <div class="field-group">
       <label>Tipo de pago *</label>
       <select id="payType" class="form-input" onchange="togglePaymentExtension('${id}')">
@@ -1308,7 +1325,7 @@ function openPayment(id, defaultType='PARCIAL') {
     </div>
     <div class="field-group">
       <label>Fecha de Pago</label>
-      <input type="date" id="payDate" class="form-input" value="${new Date().toISOString().split('T')[0]}">
+      <input type="date" id="payDate" class="form-input" value="${todayLima()}">
     </div>
     <div class="field-group">
       <label>Nota (opcional)</label>
@@ -1338,25 +1355,47 @@ function togglePaymentExtension(id) {
 }
 
 function previewPaymentFinance(id) {
-  const l = loans.find(x=>x.id===id); if(!l) return;
+  const l = loans.find(x => x.id === id);
+  if (!l) return;
   const type = document.getElementById('payType')?.value || 'PARCIAL';
   const amount = parseFloat(document.getElementById('payAmount')?.value || '0') || 0;
-  const extMonths = type === 'INTERES' ? (parseInt(document.getElementById('payExtensionMonths')?.value || '0') || 0) : 0;
-  const baseCapital = Number(l.capitalCurrent || l.amount || 0);
-  const addInterest = type === 'INTERES' && extMonths >0 ? baseCapital * Number(l.interestRate || 0.20) * extMonths : 0;
-  const newPending = Math.max(0, Number(l.pendingAmount || 0) - amount + addInterest);
-  const newTotal = Number(l.totalDue || 0) + addInterest;
-  const due = new Date((l.dueDate || new Date().toISOString().split('T')[0]) + 'T00:00:00');
-  if (extMonths >0) due.setMonth(due.getMonth() + extMonths);
+  const extMonths = type === 'INTERES'
+    ? (parseInt(document.getElementById('payExtensionMonths')?.value || '0', 10) || 0)
+    : 0;
+
+  const rate = Number(l.interestRate || 0.20);
+  const baseCapital = Number(l.capitalCurrent ?? l.amount ?? 0);
+  const monthlyInterest = +(baseCapital * rate).toFixed(2);
+
+  let interestPaid = 0;
+  let capitalPaid = 0;
+  let addInterest = 0;
+
+  if (type === 'CAPITAL') {
+    capitalPaid = Math.min(amount, baseCapital);
+  } else if (type === 'INTERES') {
+    interestPaid = Math.min(amount, monthlyInterest);
+    capitalPaid = Math.min(Math.max(0, amount - interestPaid), baseCapital);
+    const nextBase = Math.max(0, baseCapital - capitalPaid);
+    addInterest = extMonths > 0 ? +(nextBase * rate * extMonths).toFixed(2) : 0;
+  } else {
+    interestPaid = Math.min(amount, monthlyInterest);
+    capitalPaid = Math.min(Math.max(0, amount - interestPaid), baseCapital);
+  }
+
+  const newCapital = Math.max(0, +(baseCapital - capitalPaid).toFixed(2));
+  const newMonthlyInterest = +(newCapital * rate).toFixed(2);
+  const newDueDate = extMonths > 0 ? addMonthsSafe(l.dueDate || todayLima(), extMonths) : l.dueDate;
+
   const el = document.getElementById('paymentFinancePreview');
   if (!el) return;
-  el.innerHTML = `<h4>Resultado estimado</h4><div class="preview-grid">
+  el.innerHTML = `<h4>Desglose estimado</h4><div class="preview-grid">
     <div class="prev-item"><span>Pago recibido</span><strong>S/ ${fmt(amount)}</strong></div>
-    <div class="prev-item"><span>Interés nuevo por extensión</span><strong>S/ ${fmt(addInterest)}</strong></div>
-    <div class="prev-item"><span>Nuevo total</span><strong>S/ ${fmt(newTotal)}</strong></div>
-    <div class="prev-item"><span>Nuevo saldo</span><strong class="total-big">S/ ${fmt(newPending)}</strong></div>
-    <div class="prev-item"><span>Nuevo vencimiento</span><strong>${extMonths >0 ? fmtDate(due.toISOString().split('T')[0]) : fmtDate(l.dueDate)}</strong></div>
-    <div class="prev-item"><span>Capital actual</span><strong>S/ ${fmt(type === 'CAPITAL' ? Math.max(0, baseCapital - amount) : baseCapital)}</strong></div>
+    <div class="prev-item"><span>Cubre interés</span><strong>S/ ${fmt(interestPaid)}</strong></div>
+    <div class="prev-item"><span>Baja a capital</span><strong style="color:var(--green)">S/ ${fmt(capitalPaid)}</strong></div>
+    <div class="prev-item"><span>Nuevo capital</span><strong class="total-big">S/ ${fmt(newCapital)}</strong></div>
+    <div class="prev-item"><span>Próx. interés/mes</span><strong>S/ ${fmt(newMonthlyInterest)}</strong></div>
+    <div class="prev-item"><span>Nuevo vencimiento</span><strong>${fmtDate(newDueDate)}</strong></div>
   </div>`;
 }
 
@@ -1384,7 +1423,7 @@ function openEditLoanDates(id) {
   const l = loans.find(x =>x.id === id); if (!l) return;
   document.getElementById('editLoanDatesBody').innerHTML = `
     <div class="payment-info" style="margin-bottom:16px">
-      <div class="payment-info-row"><span>Deudor</span><strong>${l.debtor}</strong></div>
+      <div class="payment-info-row"><span>Deudor</span><strong>${escapeHtml(l.debtor)}</strong></div>
       <div class="payment-info-row"><span>Empresa</span><strong>${COMPANY_NAME}</strong></div>
     </div>
     <div class="field-group">
@@ -1425,7 +1464,7 @@ function openEditPayment(paymentId, loanId) {
   const p = l.payments.find(x =>x.id === paymentId); if (!p) return;
   document.getElementById('editPaymentBody').innerHTML = `
     <div class="payment-info" style="margin-bottom:16px">
-      <div class="payment-info-row"><span>Deudor</span><strong>${l.debtor}</strong></div>
+      <div class="payment-info-row"><span>Deudor</span><strong>${escapeHtml(l.debtor)}</strong></div>
       <div class="payment-info-row"><span>Monto</span><strong>S/ ${fmt(p.amount)}</strong></div>
     </div>
     <div class="field-group">
@@ -1435,7 +1474,7 @@ function openEditPayment(paymentId, loanId) {
     </div>
     <div class="field-group">
       <label>Nota</label>
-      <input type="text" id="editPaymentNote" class="form-input" value="${p.note}">
+      <input type="text" id="editPaymentNote" class="form-input" value="${escapeHtml(p.note)}">
     </div>
     <div class="modal-footer">
       <button class="btn-back" onclick="closeModal('editPaymentModal')">Cancelar</button>
@@ -1468,7 +1507,7 @@ function viewLoan(id) {
   document.getElementById('detailModalBody').innerHTML = `
     <div class="payment-info" style="margin-bottom:20px">
       <div class="payment-info-row"><span>Empresa</span><strong>${COMPANY_NAME}</strong></div>
-      <div class="payment-info-row"><span>Deudor</span><strong>${l.debtor}</strong></div>
+      <div class="payment-info-row"><span>Deudor</span><strong>${escapeHtml(l.debtor)}</strong></div>
       <div class="payment-info-row"><span>Fecha Préstamo</span><strong>${fmtDate(l.loanDate)}</strong></div>
       <div class="payment-info-row"><span>Plazo</span><strong>${l.months} mes${l.months>1?'es':''}</strong></div>
       <div class="payment-info-row"><span>Capital original</span><strong>S/ ${fmt(l.amount)}</strong></div>
@@ -1480,10 +1519,10 @@ function viewLoan(id) {
       <div class="payment-info-row"><span>Pagado</span><strong style="color:var(--green)">S/ ${fmt(l.paidAmount)}</strong></div>
       <div class="payment-info-row"><span>Pendiente</span><strong style="color:${l.pendingAmount>0?'var(--red)':'var(--green)'}">S/ ${fmt(l.pendingAmount)}</strong></div>
       <div class="payment-info-row"><span>Estado</span><strong><span class="status-badge status-${l.status}">${l.status}</span></strong></div>
-      ${l.notes?`<div class="payment-info-row"><span>Notas</span><strong>${l.notes}</strong></div>`:''}
+      ${l.notes?`<div class="payment-info-row"><span>Notas</span><strong>${escapeHtml(l.notes)}</strong></div>`:''}
     </div>
     ${l.months>1?`<div class="multi-note" style="margin-bottom:20px"><strong>Interés mensual:</strong> S/ ${fmt(l.amount*(l.interestRate||0.20))}/mes sobre capital S/ ${fmt(l.amount)}</div>`:''}
-    ${l.payments.length?`<h4 style="font-size:14px;font-weight:600;color:var(--text2);margin-bottom:10px">Pagos (${l.payments.length})</h4>${l.payments.map((p,i)=>`<div class="payment-entry"><span>#${i+1} · ${fmtDate(p.date)} · ${p.type || 'PARCIAL'}${p.extensionMonths ? ' · +' + p.extensionMonths + ' mes(es)' : ''}${p.note?' · '+p.note:''}</span><strong>+ S/ ${fmt(p.amount)}</strong><button class="mini-link" onclick="generatePaymentReceiptPDF('${id}','${p.id}')">Comprobante</button><button class="mini-link" onclick="openEditPayment('${p.id}','${id}')">Editar</button></div>`).join('')}`:'<p style="color:var(--text3);font-size:13px">Sin pagos registrados</p>'}
+    ${l.payments.length?`<h4 style="font-size:14px;font-weight:600;color:var(--text2);margin-bottom:10px">Pagos (${l.payments.length})</h4>${l.payments.map((p,i)=>`<div class="payment-entry"><span>#${i+1} · ${fmtDate(p.date)} · ${p.type || 'PARCIAL'}${p.extensionMonths ? ' · +' + p.extensionMonths + ' mes(es)' : ''}${p.note?' · '+escapeHtml(p.note):''}</span><strong>+ S/ ${fmt(p.amount)}</strong><button class="mini-link" onclick="generatePaymentReceiptPDF('${id}','${p.id}')">Comprobante</button><button class="mini-link" onclick="openEditPayment('${p.id}','${id}')">Editar</button></div>`).join('')}`:'<p style="color:var(--text3);font-size:13px">Sin pagos registrados</p>'}
     <div class="modal-footer" style="margin-top:20px"><button class="btn-back" onclick="generateContractPDF('${l.id}')">Contrato</button>${l.debtorPhone?`<button class="btn-back" onclick="openWhatsApp('${l.id}')">WhatsApp</button>`:''}${l.status!=='PAGADO'?`<button class="btn-back" onclick="closeModal('detailModal');openPayment('${l.id}','INTERES')">Extender plazo</button><button class="btn-save" onclick="closeModal('detailModal');openPayment('${l.id}')">Registrar pago</button>`:''}</div>`;
   showModal('detailModal');
 }
@@ -1494,8 +1533,8 @@ function renderLenders() {
   document.getElementById('lendersGrid').innerHTML = lenders.map((l,i)=>{
     const ll=loans.filter(x=>x.lender===l.name);
     return `<div class="lender-card">
-      <div class="lender-avatar" style="background:${colors[i%colors.length]}">${l.name[0]}</div>
-      <div class="lender-name">${l.name}</div>
+      <div class="lender-avatar" style="background:${colors[i%colors.length]}">${escapeHtml(l.name[0])}</div>
+      <div class="lender-name">${escapeHtml(l.name)}</div>
       <div class="lender-stats">
         <div class="lender-stat"><span>Total</span><strong>${ll.length}</strong></div>
         <div class="lender-stat"><span>Activos</span><strong>${ll.filter(x=>x.status!=='PAGADO').length}</strong></div>
@@ -1513,7 +1552,7 @@ async function saveLender() {
   catch(err){ document.getElementById('errLenderName').textContent=err.message; }
 }
 function populateLenderDropdowns() {
-  document.getElementById('fLender').innerHTML='<option value="">Seleccionar prestamista...</option>'+lenders.map(l=>`<option value="${l.name}">${l.name}</option>`).join('');
+  document.getElementById('fLender').innerHTML='<option value="">Seleccionar prestamista...</option>'+lenders.map(l=>`<option value="${escapeHtml(l.name)}">${escapeHtml(l.name)}</option>`).join('');
 }
 
 
@@ -1527,10 +1566,10 @@ function renderDebtors() {
     const dl = loans.filter(l =>l.debtor.toUpperCase() === d.name);
     const pending = dl.reduce((s,l)=>s+l.pendingAmount,0);
     return `<div class="lender-card debtor-card">
-      <div class="lender-avatar">${d.name[0]}</div>
-      <div class="lender-name">${d.name}</div>
-      <div class="debtor-meta">${d.dni ? 'DNI: '+d.dni+' · ' : ''}${d.phone || 'Sin teléfono'}</div>
-      ${d.address ? `<div class="debtor-meta">${d.address}</div>` : ''}
+      <div class="lender-avatar">${escapeHtml(d.name[0])}</div>
+      <div class="lender-name">${escapeHtml(d.name)}</div>
+      <div class="debtor-meta">${d.dni ? 'DNI: '+escapeHtml(d.dni)+' · ' : ''}${escapeHtml(d.phone || 'Sin teléfono')}</div>
+      ${d.address ? `<div class="debtor-meta">${escapeHtml(d.address)}</div>` : ''}
       <div class="lender-stats">
         <div class="lender-stat"><span>Préstamos</span><strong>${dl.length}</strong></div>
         <div class="lender-stat"><span>Pendiente</span><strong style="color:var(--accent)">S/ ${fmt(pending)}</strong></div>
@@ -1576,7 +1615,7 @@ async function saveDebtor() {
 
 function populateDebtorDatalist() {
   const el = document.getElementById('debtorOptions'); if (!el) return;
-  el.innerHTML = debtors.map(d =>`<option value="${d.name}">${d.phone || d.dni || ''}</option>`).join('');
+  el.innerHTML = debtors.map(d =>`<option value="${escapeHtml(d.name)}">${escapeHtml(d.phone || d.dni || '')}</option>`).join('');
 }
 
 
@@ -1585,13 +1624,13 @@ function openWhatsApp(id) {
   const phone = (l.debtorPhone || '').replace(/\D/g, '');
   if (!phone) { toast('Este deudor no tiene teléfono registrado', 'error'); return; }
   const pePhone = phone.startsWith('51') ? phone : '51' + phone;
-  const msg = `Hola ${l.debtor}, te saludamos de ${COMPANY_NAME}. Te recordamos que tienes un saldo pendiente de S/ ${fmt(l.pendingAmount)} con fecha de pago ${fmtDate(l.dueDate)}. Gracias.`;
+  const msg = `Hola ${escapeHtml(l.debtor)}, te saludamos de ${COMPANY_NAME}. Te recordamos que tienes un saldo pendiente de S/ ${fmt(l.pendingAmount)} con fecha de pago ${fmtDate(l.dueDate)}. Gracias.`;
   window.open(`https://wa.me/${pePhone}?text=${encodeURIComponent(msg)}`, '_blank');
 }
 
 async function deleteLoan(id) {
   const l = loans.find(x =>x.id === id); if (!l) return;
-  if (!confirm(`¿Eliminar préstamo de ${l.debtor}? No se borra de la base: queda como eliminado.`)) return;
+  if (!confirm(`¿Eliminar préstamo de ${escapeHtml(l.debtor)}? No se borra de la base: queda como eliminado.`)) return;
   try {
     await dbSoftDeleteLoan(id);
     toast('Eliminar Préstamo ocultado correctamente', 'success');
@@ -1703,7 +1742,7 @@ async function drawPDFHeader(doc, title) {
   doc.setFontSize(9.5);
   doc.setTextColor(100, 116, 139);
   doc.text(`Documento generado por ${COMPANY_NAME}`, 16, 57);
-  doc.text(`Fecha de emisión: ${fmtDate(new Date().toISOString().split('T')[0])}`, 194, 57, { align: 'right' });
+  doc.text(`Fecha de emisión: ${fmtDate(todayLima())}`, 194, 57, { align: 'right' });
   doc.setTextColor(15, 23, 42);
 }
 function drawPDFSignatures(doc, y) {
@@ -1740,7 +1779,7 @@ async function generateContractPDF(loanId) {
   let y = 66;
   doc.setFontSize(10.5);
   doc.setFont('helvetica', 'normal');
-  y = addWrapped(doc, `Conste por el presente documento el contrato de prestamo que celebran, de una parte ${COMPANY_NAME}, en calidad de LA EMPRESA ACREEDORA; y de la otra parte ${l.debtor}${d.dni ? ', identificado(a) con DNI ' + d.dni : ''}${d.address ? ', con domicilio en ' + d.address : ''}, en calidad de DEUDOR(A), bajo las siguientes condiciones:`, 16, y);
+  y = addWrapped(doc, `Conste por el presente documento el contrato de prestamo que celebran, de una parte ${COMPANY_NAME}, en calidad de LA EMPRESA ACREEDORA; y de la otra parte ${escapeHtml(l.debtor)}${d.dni ? ', identificado(a) con DNI ' + d.dni : ''}${d.address ? ', con domicilio en ' + d.address : ''}, en calidad de DEUDOR(A), bajo las siguientes condiciones:`, 16, y);
 
   y += 4;
   const rows = [
@@ -1773,7 +1812,7 @@ async function generateContractPDF(loanId) {
   y = addWrapped(doc, `2. Los pagos parciales seran descontados del saldo pendiente y quedaran registrados en el sistema como historial de pagos del prestamo.`, 16, y);
   y += 2;
   y = addWrapped(doc, `3. En caso de retraso, el prestamo podra figurar como vencido hasta la cancelacion o regularizacion correspondiente.`, 16, y);
-  if (l.notes) { y += 3; y = addWrapped(doc, `Observaciones: ${l.notes}`, 16, y); }
+  if (l.notes) { y += 3; y = addWrapped(doc, `Observaciones: ${escapeHtml(l.notes)}`, 16, y); }
 
   const verificationY = await drawPDFVerification(doc, { type: 'contract', loan: l }, y);
   doc.setFontSize(9.5);
@@ -1822,7 +1861,7 @@ async function generatePaymentReceiptPDF(loanId, paymentId) {
 
   y += 8;
   doc.setFont('helvetica', 'normal');
-  y = addWrapped(doc, `Se deja constancia de la recepcion del monto indicado, correspondiente al prestamo registrado a nombre de ${l.debtor}.`, 16, y);
+  y = addWrapped(doc, `Se deja constancia de la recepcion del monto indicado, correspondiente al prestamo registrado a nombre de ${escapeHtml(l.debtor)}.`, 16, y);
   const verificationY = await drawPDFVerification(doc, { type: 'receipt', loan: l, payment: p, number }, y);
   doc.setFontSize(9.5);
   doc.setTextColor(100, 116, 139);
@@ -1830,7 +1869,7 @@ async function generatePaymentReceiptPDF(loanId, paymentId) {
   doc.setTextColor(15, 23, 42);
   drawPDFSignatures(doc, Math.max(y + 25, verificationY + 30));
   doc.save(pdfFileName(`comprobante-${number}`, l.debtor));
-  logAction('GENERÓ COMPROBANTE PDF', loanId, `${l.debtor} / ${pdfMoney(p.amount)}`).catch(()=>{});
+  logAction('GENERÓ COMPROBANTE PDF', loanId, `${escapeHtml(l.debtor)} / ${pdfMoney(p.amount)}`).catch(()=>{});
 }
 
 // ─── REPORTES ─────────────────────────────────
