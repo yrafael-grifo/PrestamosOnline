@@ -663,29 +663,54 @@ function filterLoans() {
   renderLoans(getFilteredLoans());
 }
 
+function closeActionMenus() {
+  const floating = document.getElementById('floatingActionMenu');
+  if (floating) floating.remove();
+}
+
 function toggleActionMenu(e, id) {
   e.stopPropagation();
-  const menu = document.getElementById('menu-' + id);
-  const wasOpen = !menu.classList.contains('hidden');
-  document.querySelectorAll('.action-menu').forEach(m => m.classList.add('hidden'));
-  if (wasOpen) return;
+  const existing = document.getElementById('floatingActionMenu');
+  if (existing && existing.dataset.loanId === id) {
+    existing.remove();
+    return;
+  }
+  closeActionMenus();
+
+  const source = document.getElementById('menu-' + id);
+  if (!source) return;
+
+  const menu = source.cloneNode(true);
+  menu.id = 'floatingActionMenu';
+  menu.dataset.loanId = id;
+  menu.classList.remove('hidden');
+  menu.style.position = 'fixed';
+  menu.style.zIndex = '99999';
+  menu.style.visibility = 'hidden';
+  document.body.appendChild(menu);
 
   const btnRect = e.currentTarget.getBoundingClientRect();
-  menu.classList.remove('hidden');
   const menuHeight = menu.offsetHeight || 220;
+  const menuWidth = menu.offsetWidth || 180;
   const spaceBelow = window.innerHeight - btnRect.bottom;
 
-  menu.style.position = 'fixed';
-  menu.style.right = (window.innerWidth - btnRect.right) + 'px';
-  menu.style.left = 'auto';
-  menu.style.zIndex = '999';
+  let left = btnRect.right - menuWidth;
+  if (left < 8) left = 8;
 
-  if (spaceBelow < menuHeight + 12) {
-    menu.style.top = Math.max(8, btnRect.top - menuHeight - 6) + 'px';
-  } else {
-    menu.style.top = (btnRect.bottom + 6) + 'px';
-  }
+  let top = spaceBelow < menuHeight + 12
+    ? Math.max(8, btnRect.top - menuHeight - 6)
+    : (btnRect.bottom + 6);
+
+  menu.style.left = left + 'px';
+  menu.style.right = 'auto';
+  menu.style.top = top + 'px';
+  menu.style.visibility = 'visible';
 }
+
+document.addEventListener('click', closeActionMenus);
+window.addEventListener('scroll', closeActionMenus, true);
+window.addEventListener('resize', closeActionMenus);
+
 
 document.addEventListener('click', () => {
   document.querySelectorAll('.action-menu').forEach(m => m.classList.add('hidden'));
