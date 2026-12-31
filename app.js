@@ -714,69 +714,28 @@ function checkNotifications() {
   }
 }
 
-let themeRefreshTimer = null;
-const NIGHT_START_HOUR = 19;
-const NIGHT_END_HOUR = 6;
+const FIXED_THEME = 'light'; // Cambia a 'dark' si lo quieres fijo en oscuro
 
-function isNightTime(now = new Date()) {
-  const hour = now.getHours();
-  return hour >= NIGHT_START_HOUR || hour < NIGHT_END_HOUR;
-}
-function getSystemTheme() {
-  return window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
-}
 function getAdaptiveTheme() {
-  const systemTheme = getSystemTheme();
-  if (systemTheme === 'dark') return 'dark';
-  return isNightTime() ? 'dark' : 'light';
+  return FIXED_THEME;
 }
+
 function updateThemeLogos(mode) {
   document.querySelectorAll('[data-logo-light][data-logo-dark]').forEach(img => {
     img.src = mode === 'dark' ? img.dataset.logoDark : img.dataset.logoLight;
   });
 }
+
 function applyAdaptiveTheme() {
-  const mode = getAdaptiveTheme();
-  const source = getSystemTheme() === 'dark' ? 'system' : (isNightTime() ? 'time' : 'system');
-  document.documentElement.setAttribute('data-theme', mode);
-  document.documentElement.setAttribute('data-theme-source', source);
-  document.documentElement.style.colorScheme = mode;
-  updateThemeLogos(mode);
-  return mode;
+  document.documentElement.setAttribute('data-theme', FIXED_THEME);
+  document.documentElement.setAttribute('data-theme-source', 'fixed');
+  document.documentElement.style.colorScheme = FIXED_THEME;
+  updateThemeLogos(FIXED_THEME);
+  return FIXED_THEME;
 }
-function msUntilNextThemeBoundary(now = new Date()) {
-  const next = new Date(now);
-  const hour = now.getHours();
-  if (hour < NIGHT_END_HOUR) {
-    next.setHours(NIGHT_END_HOUR, 0, 1, 0);
-  } else if (hour < NIGHT_START_HOUR) {
-    next.setHours(NIGHT_START_HOUR, 0, 1, 0);
-  } else {
-    next.setDate(next.getDate() + 1);
-    next.setHours(NIGHT_END_HOUR, 0, 1, 0);
-  }
-  return Math.max(60000, next.getTime() - now.getTime());
-}
-function scheduleAdaptiveThemeRefresh() {
-  if (themeRefreshTimer) clearTimeout(themeRefreshTimer);
-  themeRefreshTimer = setTimeout(() => {
-    applyAdaptiveTheme();
-    scheduleAdaptiveThemeRefresh();
-  }, msUntilNextThemeBoundary());
-}
+
 function initAdaptiveTheme() {
   applyAdaptiveTheme();
-  scheduleAdaptiveThemeRefresh();
-  const systemThemeQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
-  const refreshTheme = () => {
-    applyAdaptiveTheme();
-    scheduleAdaptiveThemeRefresh();
-  };
-  if (systemThemeQuery?.addEventListener) systemThemeQuery.addEventListener('change', refreshTheme);
-  else if (systemThemeQuery?.addListener) systemThemeQuery.addListener(refreshTheme);
-  document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) refreshTheme();
-  });
 }
 
 async function loadImageAsset(src) {
