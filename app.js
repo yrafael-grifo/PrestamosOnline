@@ -261,8 +261,10 @@ function mapLoanRequest(row) {
 function mapLoan(row) {
   const pending = +row.monto_pendiente;
   let computedStatus = row.estado;
-  if (computedStatus !== 'PAGADO' && pending > 0.01 && row.fecha_vencimiento && row.fecha_vencimiento < todayLima()) {
-    computedStatus = 'VENCIDO';
+    if (computedStatus !== 'PAGADO' && computedStatus !== 'PERDIDA' && pending > 0.01 && row.fecha_vencimiento && row.fecha_vencimiento < todayLima()) {
+  computedStatus = 'VENCIDO';
+}
+
   }
 
   return {
@@ -643,7 +645,7 @@ function renderLoans(list = null) {
       <td data-label="Estado"><span class="status-badge status-${l.status}">${l.status}</span></td>
            <td data-label="Acciones">
         <div class="action-btns-compact">
-          ${l.status !== 'PAGADO'
+          ${l.status !== 'PAGADO' && l.status !== 'PERDIDA'
             ? `<button class="action-btn pay" onclick="openPayment('${l.id}')">Pagar</button>`
             : `<button class="action-btn" onclick="viewLoan('${l.id}')">Ver</button>`
           }
@@ -656,6 +658,8 @@ function renderLoans(list = null) {
               ${l.status !== 'PAGADO' ? `<button onclick="openPayment('${l.id}','INTERES')">Extender plazo</button>` : ''}
               ${l.debtorPhone ? `<button onclick="openWhatsApp('${l.id}')">Enviar WhatsApp</button>` : ''}
               <hr>
+              ${l.status !== 'PAGADO' && l.status !== 'PERDIDA'
+              ? `<button class="danger-item" onclick="markAsLoss('${l.id}')">Pasar a pérdida</button>` : ''}
               <button class="danger-item" onclick="deleteLoan('${l.id}')">Eliminar</button>
             </div>
           </div>
@@ -1679,6 +1683,32 @@ async function deleteLoan(id) {
     await loadLoans(); renderLoans(); renderDashboard();
   } catch (err) { toast('Error: ' + err.message, 'error'); }
 }
+async function markAsLoss(id) {
+  closeActionMenus();
+  const l = loans.find(x => x.id === id);
+  if (!l) return;
+
+  const motivo = prompt(`¿Pasar a PÉRDIDA el préstamo de ${l.debtor} (Saldo: S/ ${fmt(l.pendingAmount)})?\n\nEscribe el motivo (opcional):`, 'Cliente incobrable');
+  if (motivo === null) return; // Canceló
+
+  const nuevaNota = [l.notes, `[PÉRDIDA ${todayLima()}]: ${motivo || 'Sin detalle'}`]
+    .filter(Boolean)
+    .join(' | ');
+
+  const { error } = await sb
+    .from('prestamos')
+    .update({ estado: 'PERDIDA', notas: nuevaNota })
+    .eq('id', id);
+
+  if (error) {
+    toast('Error al pasar a pérdida: ' + error.message, 'error');
+    return;
+  }
+
+  toast('Préstamo marcado como pérdida', 'success');
+  await loadAll();
+}
+
 
 function exportLoansCSV() {
   const rows = loans.map(l =>({
