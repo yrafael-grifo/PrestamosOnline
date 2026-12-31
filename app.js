@@ -608,10 +608,20 @@ function renderDashboard() {
 }
 
 // ─── LISTA DE PRÉSTAMOS ───────────────────────
+function getFilteredLoans() {
+  const q  = (document.getElementById('searchInput')?.value || '').toLowerCase();
+  const s  = document.getElementById('statusFilter')?.value || '';
+  const lf = document.getElementById('lenderFilter')?.value || '';
+  return loans.filter(l =>
+    (!q  || [l.debtor,l.lender,l.status,l.notes,l.amount,l.totalDue,l.pendingAmount,l.loanDate,l.dueDate].join(' ').toLowerCase().includes(q)) &&
+    (!s  || l.status === s) && (!lf || l.lender === lf)
+  );
+}
+
 function renderLoans(list = null) {
-  const data = list || loans;
-  document.getElementById('noLoans').classList.toggle('hidden', data.length >0);
-  document.getElementById('loansBody').innerHTML = data.map(l =>{
+  const data = list || getFilteredLoans();
+  document.getElementById('noLoans').classList.toggle('hidden', data.length > 0);
+  document.getElementById('loansBody').innerHTML = data.map(l => {
     const dl = daysLeft(l.dueDate);
     return `<tr>
       <td data-label="Prestamista"><strong>${escapeHtml(l.lender)}</strong></td>
@@ -640,14 +650,10 @@ function renderLoans(list = null) {
 }
 
 function filterLoans() {
-  const q  = document.getElementById('searchInput').value.toLowerCase();
-  const s  = document.getElementById('statusFilter').value;
-  const lf = document.getElementById('lenderFilter').value;
-  renderLoans(loans.filter(l =>
-    (!q  || [l.debtor,l.lender,l.status,l.notes,l.amount,l.totalDue,l.pendingAmount,l.loanDate,l.dueDate].join(' ').toLowerCase().includes(q)) &&
-    (!s  || l.status === s) && (!lf || l.lender === lf)
-  ));
+  renderLoans(getFilteredLoans());
 }
+
+
 function populateLenderFilter() {
   const sel = document.getElementById('lenderFilter');
   const cur = sel.value;
