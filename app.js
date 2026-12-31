@@ -261,10 +261,8 @@ function mapLoanRequest(row) {
 function mapLoan(row) {
   const pending = +row.monto_pendiente;
   let computedStatus = row.estado;
-    if (computedStatus !== 'PAGADO' && computedStatus !== 'PERDIDA' && pending > 0.01 && row.fecha_vencimiento && row.fecha_vencimiento < todayLima()) {
-  computedStatus = 'VENCIDO';
-}
-
+  if (computedStatus !== 'PAGADO' && computedStatus !== 'PERDIDA' && pending > 0.01 && row.fecha_vencimiento && row.fecha_vencimiento < todayLima()) {
+    computedStatus = 'VENCIDO';
   }
 
   return {
@@ -290,7 +288,7 @@ function mapLoan(row) {
     originalMonths:  +(row.meses_originales ?? row.meses ?? 0),
     extendedMonths:  +(row.meses_extension ?? 0),
     accumulatedInterest: +(row.interes_acumulado ?? row.interes_total ?? 0),
-    payments:      (row.pagos || []).sort((a,b) =>new Date(a.created_at)-new Date(b.created_at)).map(p =>({
+    payments:      (row.pagos || []).sort((a,b) => new Date(a.created_at) - new Date(b.created_at)).map(p => ({
       id:     p.id,
       amount: +p.monto,
       date:   p.fecha_pago,
@@ -304,6 +302,7 @@ function mapLoan(row) {
     })),
     createdAt: row.created_at
   };
+}
 
 async function dbInsertLoan(d) {
   const dueDateStr = addMonthsSafe(d.loanDate, d.months);
