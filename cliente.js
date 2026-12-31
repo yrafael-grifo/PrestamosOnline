@@ -36,6 +36,24 @@ let currentSession = null;
 
 const $ = id =>document.getElementById(id);
 
+function escapeHtml(str) {
+  return String(str ?? '')
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;')
+    .replace(/'/g, '&#39;');
+}
+
+function hasTrackingParams() {
+  const params = new URLSearchParams(location.search);
+  return !!(params.get('codigo') && params.get('dni'));
+}
+
+function postLoginHash() {
+  return hasTrackingParams() ? '#seguimiento' : '#solicitar';
+}
+
 const normalizeName = v =>
   String(v || '')
     .trim()
@@ -175,7 +193,7 @@ async function initAuthSession() {
   updateAuthUI();
 
   if (currentSession && location.hash === '#cuenta') {
-    location.hash = '#solicitar';
+    location.hash = postLoginHash();
   }
 }
 
@@ -274,7 +292,8 @@ async function registerClient() {
       currentSession = data.session;
       updateAuthUI();
       toast('Cuenta creada correctamente.', 'success');
-      location.hash = '#solicitar';
+      location.hash = postLoginHash();
+      if (hasTrackingParams()) trackRequest();
       return;
     }
 
@@ -303,7 +322,8 @@ async function loginClient() {
     currentSession = data?.session || null;
     updateAuthUI();
     toast('Sesión iniciada.', 'success');
-    location.hash = '#solicitar';
+    location.hash = postLoginHash();
+    if (hasTrackingParams()) trackRequest();
   } catch (ex) {
     authError('No se pudo iniciar sesión: ' + ex.message);
   } finally {
@@ -428,7 +448,7 @@ async function submitPublicRequest(event) {
       <h3>Solicitud registrada</h3>
       <p>Guarda este código. Lo necesitarás para consultar el seguimiento junto con tu DNI.</p>
       <div class="code-box">
-        <span>${code}</span>
+        <span>${escapeHtml(code)}</span>
         <button type="button" onclick="copyCode('${code}')">Copiar código</button>
       </div>
       <div class="result-actions">
@@ -542,17 +562,17 @@ function renderTracking(data) {
     <div class="tracking-head">
       <div>
         <span>Código</span>
-        <strong>${s.codigo_solicitud || '—'}</strong>
+        <strong>${escapeHtml(s.codigo_solicitud || '—')}</strong>
       </div>
       <div>
         <span>Estado</span>
-        <strong class="pill ${s.estado || ''}">
-          ${statusLabel(s.estado)}
+        <strong class="pill ${escapeHtml(s.estado || '')}">
+          ${escapeHtml(statusLabel(s.estado))}
         </strong>
       </div>
       <div>
         <span>Solicitante</span>
-        <strong>${s.nombre_completo || '—'}</strong>
+        <strong>${escapeHtml(s.nombre_completo || '—')}</strong>
       </div>
       <div>
         <span>Monto solicitado</span>
@@ -563,7 +583,7 @@ function renderTracking(data) {
     ${
       s.notas_revision
         ? `<div class="notice">
-            <strong>Observación:</strong>${s.notas_revision}
+            <strong>Observación:</strong> ${escapeHtml(s.notas_revision)}
           </div>`
         : ''
     }
@@ -581,8 +601,8 @@ function renderTracking(data) {
                   <div class="timeline-item">
                     <span></span>
                     <div>
-                      <strong>${statusLabel(e.estado)}</strong>
-                      <p>${e.comentario || e.titulo || ''}</p>
+                      <strong>${escapeHtml(statusLabel(e.estado))}</strong>
+                      <p>${escapeHtml(e.comentario || e.titulo || '')}</p>
                       <small>${fmtDate(e.created_at)}</small>
                     </div>
                   </div>
@@ -605,7 +625,7 @@ function renderLoanSummary(loan, payments) {
       <div class="summary-grid">
         <div>
           <span>Capital</span>
-          <strong>S/ ${fmt(loan.monto)}</strong>
+          <strong>S/ ${fmt(loan.capital_actual ?? loan.monto)}</strong>
         </div>
         <div>
           <span>Total a pagar</span>
@@ -625,7 +645,7 @@ function renderLoanSummary(loan, payments) {
         </div>
         <div>
           <span>Estado préstamo</span>
-          <strong>${loan.estado || '—'}</strong>
+          <strong>${escapeHtml(loan.estado || '—')}</strong>
         </div>
       </div>
 
@@ -639,7 +659,7 @@ function renderLoanSummary(loan, payments) {
                   p =>`
                     <div>
                       <span>
-                        ${fmtDate(p.fecha_pago)} · ${p.tipo_pago || 'PAGO'}
+                        ${fmtDate(p.fecha_pago)} · ${escapeHtml(p.tipo_pago || 'PAGO')}
                       </span>
                       <strong>S/ ${fmt(p.monto)}</strong>
                     </div>
@@ -697,7 +717,7 @@ window.addEventListener('DOMContentLoaded', async () =>{
       updateAuthUI();
 
       if (session && location.hash === '#cuenta') {
-        location.hash = '#solicitar';
+        location.hash = postLoginHash();
       }
 
       if (
@@ -723,12 +743,8 @@ window.addEventListener('DOMContentLoaded', async () =>{
     }, 300);
   }
 
-  if (
-    currentSession &&
-    location.hash === '#seguimiento' &&
-    code &&
-    dni
-  ) {
+  if (currentSession && code && dni) {
+    if (location.hash !== '#seguimiento') location.hash = '#seguimiento';
     trackRequest();
   }
 });
