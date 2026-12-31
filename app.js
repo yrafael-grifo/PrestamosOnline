@@ -259,6 +259,12 @@ function mapLoanRequest(row) {
 }
 
 function mapLoan(row) {
+  const pending = +row.monto_pendiente;
+  let computedStatus = row.estado;
+  if (computedStatus !== 'PAGADO' && pending > 0.01 && row.fecha_vencimiento && row.fecha_vencimiento < todayLima()) {
+    computedStatus = 'VENCIDO';
+  }
+
   return {
     id:            row.id,
     lenderId:      row.prestamista_id || null,
@@ -272,8 +278,8 @@ function mapLoan(row) {
     totalDue:      +row.total_pagar,
     dueDate:       row.fecha_vencimiento,
     paidAmount:    +row.monto_pagado,
-    pendingAmount: +row.monto_pendiente,
-    status:        row.estado,
+    pendingAmount: pending,
+    status:        computedStatus,
     notes:         row.notas || '',
     debtorPhone:   row.deudores?.telefono || '',
     interestRate:  +(row.interes_mensual ?? 0.20),
