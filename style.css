@@ -2120,5 +2120,8 @@ html, body {
     text-align: center;
   }
 }
-
-
+.status-PERDIDA {
+  background: rgba(71, 85, 105, 0.14);
+  color: #334155;
+  border: 1px solid rgba(71, 85, 105, 0.25);
+}
